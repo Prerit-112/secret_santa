@@ -11,7 +11,7 @@ export type GiftIdea = {
   approxPrice?: string
 }
 
-const MODEL = 'gemini-2.0-flash'
+const MODEL = 'gemini-3.5-flash-lite'
 
 export async function generateGiftIdeas(
   apiKey: string,
@@ -46,8 +46,8 @@ Give 4 creative, buyable gift ideas. Prefer wishlist themes. Keep reasons short 
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {
-        temperature: 0.85,
         responseMimeType: 'application/json',
+        thinkingConfig: { thinkingLevel: 'minimal' },
       },
     }),
   })
@@ -93,11 +93,14 @@ export function buildNotifyEmail(body: {
              <p>The magic is coming together!</p>`,
     }
   }
+  const linkHtml = body.participantPath
+    ? `<p><a href="${body.participantPath}">Open your private Secret Santa page</a> to see their wishlist.</p>`
+    : `<p>Open your private link in the app to see their wishlist.</p>`
   return {
     subject: `Your Secret Santa assignment — ${body.eventName}`,
     html: `<p>The draw is locked for <strong>${body.eventName}</strong>!</p>
            <p>You’re getting a gift for <strong>${body.recipientName}</strong>.</p>
            <p>Budget: ${body.budget} ${body.currency}</p>
-           <p>Open your private link in the app to see their wishlist.</p>`,
+           ${linkHtml}`,
   }
 }

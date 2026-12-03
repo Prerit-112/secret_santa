@@ -3,6 +3,7 @@ export type ActivityType =
   | 'gift_bought'
   | 'draw_locked'
   | 'participant_joined'
+  | 'participant_removed'
   | 'reminder_sent'
 
 export interface WishlistItem {

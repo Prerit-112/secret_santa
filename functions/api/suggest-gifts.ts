@@ -1,6 +1,6 @@
 type Env = { GEMINI_API_KEY: string }
 
-const MODEL = 'gemini-2.0-flash'
+const MODEL = 'gemini-3.5-flash-lite'
 
 export const onRequestPost = async (context: {
   request: Request
@@ -50,8 +50,8 @@ Give 4 creative, buyable gift ideas. Prefer wishlist themes. Keep reasons short 
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.85,
           responseMimeType: 'application/json',
+          thinkingConfig: { thinkingLevel: 'minimal' },
         },
       }),
     })

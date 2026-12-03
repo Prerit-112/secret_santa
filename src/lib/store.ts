@@ -44,6 +44,24 @@ async function remoteUpsert(event: SecretSantaEvent): Promise<void> {
     .from('ss_tokens')
     .upsert(tokenRows)
   if (tokenError) throw tokenError
+
+  const keepTokens = tokenRows.map((row) => row.token)
+  const { data: existing, error: listError } = await supabase
+    .from('ss_tokens')
+    .select('token')
+    .eq('event_id', event.id)
+  if (listError) throw listError
+
+  const stale = (existing ?? [])
+    .map((row) => row.token as string)
+    .filter((t) => !keepTokens.includes(t))
+  if (stale.length) {
+    const { error: deleteError } = await supabase
+      .from('ss_tokens')
+      .delete()
+      .in('token', stale)
+    if (deleteError) throw deleteError
+  }
 }
 
 async function remoteGetEvent(id: string): Promise<SecretSantaEvent | null> {
@@ -161,6 +179,28 @@ export async function getEventById(id: string): Promise<SecretSantaEvent | null>
   return localGetEvent(id)
 }
 
+function sanitizeResolved(
+  resolved: {
+    event: SecretSantaEvent
+    role: 'organizer' | 'participant'
+    participantId?: string
+  } | null,
+): {
+  event: SecretSantaEvent
+  role: 'organizer' | 'participant'
+  participantId?: string
+} | null {
+  if (!resolved) return null
+  if (resolved.role === 'participant') {
+    if (!resolved.participantId) return null
+    const stillOnList = resolved.event.participants.some(
+      (p) => p.id === resolved.participantId,
+    )
+    if (!stillOnList) return null
+  }
+  return resolved
+}
+
 export async function resolveToken(accessToken: string): Promise<{
   event: SecretSantaEvent
   role: 'organizer' | 'participant'
@@ -170,14 +210,16 @@ export async function resolveToken(accessToken: string): Promise<{
     try {
       const remote = await remoteGetByToken(accessToken)
       if (remote) {
-        localSaveEvent(remote.event)
-        return remote
+        const valid = sanitizeResolved(remote)
+        if (!valid) return null
+        localSaveEvent(valid.event)
+        return valid
       }
     } catch (err) {
       console.warn('Remote token resolve failed; trying local.', err)
     }
   }
-  return localGetByToken(accessToken)
+  return sanitizeResolved(localGetByToken(accessToken))
 }
 
 export async function listLocalEvents(): Promise<SecretSantaEvent[]> {
@@ -226,22 +268,19 @@ export async function removeParticipant(
     if (event.drawLockedAt) throw new Error('Draw is locked; cannot remove people.')
     const name =
       event.participants.find((p) => p.id === participantId)?.name || 'Someone'
-    return {
-      ...event,
-      participants: event.participants.filter((p) => p.id !== participantId),
-      exclusions: event.exclusions.filter(
-        (e) => e.a !== participantId && e.b !== participantId,
-      ),
-      activity: [
-        {
-          id: uid('act'),
-          type: 'participant_joined',
-          message: `${name} was removed from the circle.`,
-          createdAt: new Date().toISOString(),
-        },
-        ...event.activity,
-      ],
-    }
+    return pushActivity(
+      {
+        ...event,
+        participants: event.participants.filter((p) => p.id !== participantId),
+        exclusions: event.exclusions.filter(
+          (e) => e.a !== participantId && e.b !== participantId,
+        ),
+      },
+      {
+        type: 'participant_removed',
+        message: `${name} was removed from the circle.`,
+      },
+    )
   })
 }
 
@@ -391,6 +430,8 @@ async function notifyGiftBought(
 }
 
 async function notifyDrawLocked(event: SecretSantaEvent): Promise<void> {
+  const origin =
+    typeof window !== 'undefined' ? window.location.origin : ''
   for (const assignment of event.assignments) {
     const santa = event.participants.find((p) => p.id === assignment.santaId)
     const recipient = event.participants.find((p) => p.id === assignment.recipientId)
@@ -402,7 +443,9 @@ async function notifyDrawLocked(event: SecretSantaEvent): Promise<void> {
       recipientName: recipient.name,
       budget: event.budget,
       currency: event.currency,
-      participantPath: `/p/${santa.inviteToken}`,
+      participantPath: origin
+        ? `${origin}/p/${santa.inviteToken}`
+        : `/p/${santa.inviteToken}`,
     })
   }
 }

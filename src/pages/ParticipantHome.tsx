@@ -24,11 +24,22 @@ export function ParticipantHome() {
     if (!token) return
     const resolved = await resolveToken(token)
     if (!resolved || resolved.role !== 'participant' || !resolved.participantId) {
-      // Also allow opening organizer token mistakenly? No — try participant only.
-      // If user pasted full organizer path wrongly, show error.
+      setEvent(null)
+      setParticipantId(null)
       setError(
-        'Invite not found. Open this link on the same browser where the event was created, or connect Supabase for family-wide sync.',
+        resolved?.role === 'organizer'
+          ? 'This looks like an organizer link. Open it from the organizer page instead.'
+          : 'Invite not found. It may have been removed, or you need the same browser / Supabase sync.',
       )
+      return
+    }
+    const stillOnList = resolved.event.participants.some(
+      (p) => p.id === resolved.participantId,
+    )
+    if (!stillOnList) {
+      setEvent(null)
+      setParticipantId(null)
+      setError('You were removed from this Secret Santa circle.')
       return
     }
     setEvent(resolved.event)

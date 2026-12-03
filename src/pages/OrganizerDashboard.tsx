@@ -132,7 +132,7 @@ export function OrganizerDashboard() {
     if (!event) return
     if (
       !window.confirm(
-        'Lock the draw now? Assignments will be created and cannot be re-rolled easily.',
+        'Lock the draw now? Assignments will be created and cannot be unlocked from the app.',
       )
     ) {
       return

@@ -76,7 +76,8 @@ export function viteApiPlugin(): Plugin {
             const recipients = Array.isArray(body.to) ? body.to : [body.to]
 
             for (const to of recipients) {
-              await fetch('https://api.resend.com/emails', {
+              if (!to) continue
+              const sent = await fetch('https://api.resend.com/emails', {
                 method: 'POST',
                 headers: {
                   Authorization: `Bearer ${resendKey}`,
@@ -89,6 +90,10 @@ export function viteApiPlugin(): Plugin {
                   html: email.html,
                 }),
               })
+              if (!sent.ok) {
+                const detail = await sent.text()
+                throw new Error(`Resend failed (${sent.status}): ${detail}`)
+              }
             }
 
             res.setHeader('Content-Type', 'application/json')

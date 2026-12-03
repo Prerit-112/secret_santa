@@ -1,31 +1,48 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { listLocalEvents } from '../lib/store'
+import { listLocalEvents, resolveToken } from '../lib/store'
 import type { SecretSantaEvent } from '../types'
 
 export function Home() {
   const navigate = useNavigate()
   const [tokenInput, setTokenInput] = useState('')
   const [recent, setRecent] = useState<SecretSantaEvent[]>([])
+  const [joinError, setJoinError] = useState('')
+  const [joining, setJoining] = useState(false)
 
   useEffect(() => {
     void listLocalEvents().then(setRecent)
   }, [])
 
-  function openToken(e: React.FormEvent) {
+  async function openToken(e: React.FormEvent) {
     e.preventDefault()
     const value = tokenInput.trim()
     if (!value) return
+    setJoinError('')
+
     if (value.startsWith('http') || value.includes('/')) {
       try {
         const url = new URL(value, window.location.origin)
         navigate(url.pathname)
         return
       } catch {
-        /* fall through */
+        /* fall through and treat as bare token */
       }
     }
-    navigate(`/p/${value}`)
+
+    setJoining(true)
+    try {
+      const resolved = await resolveToken(value)
+      if (!resolved) {
+        setJoinError(
+          'Invite not found on this device. Paste the full link, or connect Supabase for family-wide sync.',
+        )
+        return
+      }
+      navigate(resolved.role === 'organizer' ? `/o/${value}` : `/p/${value}`)
+    } finally {
+      setJoining(false)
+    }
   }
 
   return (
@@ -59,7 +76,7 @@ export function Home() {
             Paste the private link or token you received from your family
             organizer.
           </p>
-          <form className="stack" onSubmit={openToken}>
+          <form className="stack" onSubmit={(e) => void openToken(e)}>
             <label>
               Invite link or token
               <input
@@ -68,8 +85,9 @@ export function Home() {
                 placeholder="Paste link or token"
               />
             </label>
-            <button className="btn btn-primary" type="submit">
-              Open my page
+            {joinError ? <div className="error">{joinError}</div> : null}
+            <button className="btn btn-primary" type="submit" disabled={joining}>
+              {joining ? 'Looking up invite…' : 'Open my page'}
             </button>
           </form>
         </section>

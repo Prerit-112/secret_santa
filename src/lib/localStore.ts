@@ -16,7 +16,27 @@ function writeIndex(ids: string[]) {
   localStorage.setItem(INDEX_KEY, JSON.stringify(ids))
 }
 
+export function localDeleteToken(accessToken: string): void {
+  localStorage.removeItem(TOKEN_KEY(accessToken))
+}
+
 export function localSaveEvent(event: SecretSantaEvent): void {
+  const previous = localGetEvent(event.id)
+  if (previous) {
+    const nextTokens = new Set([
+      event.organizerToken,
+      ...event.participants.map((p) => p.inviteToken),
+    ])
+    if (!nextTokens.has(previous.organizerToken)) {
+      localDeleteToken(previous.organizerToken)
+    }
+    for (const p of previous.participants) {
+      if (!nextTokens.has(p.inviteToken)) {
+        localDeleteToken(p.inviteToken)
+      }
+    }
+  }
+
   localStorage.setItem(EVENT_KEY(event.id), JSON.stringify(event))
   const index = readIndex()
   if (!index.includes(event.id)) {
@@ -60,6 +80,15 @@ export function localGetByToken(accessToken: string): {
     }
     const event = localGetEvent(meta.eventId)
     if (!event) return null
+    if (meta.role === 'participant') {
+      const stillOnList = event.participants.some(
+        (p) => p.id === meta.participantId && p.inviteToken === accessToken,
+      )
+      if (!stillOnList) {
+        localDeleteToken(accessToken)
+        return null
+      }
+    }
     return { event, role: meta.role, participantId: meta.participantId }
   } catch {
     return null
